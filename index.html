@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSV that survives Excel</title>
+<meta name="description" content="Drop a CSV and get it back in a form Excel opens without wrecking it: leading zeros kept, long IDs kept, dates untouched, accents readable.">
+<style>
+:root{--ink:#12211f;--muted:#5d6b69;--line:#d9e2e0;--accent:#0f766e;--bg:#f6f8f7;--card:#fff;--soft:#f0faf8}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:880px;margin:0 auto;padding:44px 20px 72px}
+h1{font-size:clamp(27px,4.2vw,38px);line-height:1.14;margin:0 0 12px;letter-spacing:-.02em}
+h2{font-size:17px;margin:0 0 12px}
+.lede{color:var(--muted);margin:0 0 30px;max-width:62ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:0 0 18px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:34px 18px;text-align:center;cursor:pointer;background:var(--card);transition:border-color .15s,background .15s}
+.drop:hover,.drop.hot{border-color:var(--accent);background:var(--soft)}
+.drop strong{display:block;font-size:17px;margin-bottom:4px}
+.drop span{color:var(--muted);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+button{font:inherit;border-radius:9px;padding:9px 15px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#0b5d56;color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,textarea{font:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fff;color:var(--ink);max-width:100%}
+textarea{width:100%;min-height:110px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+label.inline{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#eef2f1;color:#42514f;margin:0 4px 4px 0}
+.tag.on{background:#dff3ef;color:#0b5d56}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.hidden{display:none}
+.count{font-variant-numeric:tabular-nums}
+footer{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.6}
+footer a{color:var(--accent)}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+select{max-width:340px}
+</style>
+</head>
+<body>
+<main>
+  <h1>CSV that survives Excel</h1>
+  <p class="lede">Excel is not a CSV reader. Open a normal export in it and <span class="mono">01234</span> becomes <span class="mono">123</span>, an 18-digit invoice number becomes <span class="mono">1.23E+18</span>, and <span class="mono">05/01/2026</span> turns into a date you never wrote. Drop your file here and take it back in a form Excel reads correctly.</p>
+
+  <section class="card">
+    <div class="drop" id="drop">
+      <strong>Drop a CSV here</strong>
+      <span>or click to choose a file. Comma, semicolon, tab or pipe, quoted fields and all.</span>
+    </div>
+    <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" class="hidden">
+    <p class="note hidden" id="encoding-note"></p>
+    <div class="row">
+      <button id="sample">Try it with a sample file</button>
+      <button id="paste-toggle">Paste instead</button>
+    </div>
+    <div id="paste-wrap" class="hidden" style="margin-top:14px">
+      <textarea id="paste" placeholder="customer_id,zip,phone&#10;00123,01234,+1 (415) 555-0134"></textarea>
+      <div class="row"><button class="primary" id="paste-go">Use this text</button></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="options">
+    <h2>What to change</h2>
+    <div class="row" style="margin-top:0">
+      <label class="inline">Excel in
+        <select id="mode">
+          <option value="excel-us">US / UK (comma)</option>
+          <option value="excel-eu">Europe (semicolon)</option>
+          <option value="plain">Nothing, plain CSV</option>
+        </select>
+      </label>
+    </div>
+    <p class="note" id="mode-note"></p>
+    <div class="scroll" style="margin-top:16px">
+      <table id="cols"></table>
+    </div>
+    <p class="note">Untick a column to leave it exactly as it is in your file.</p>
+  </section>
+
+  <section class="card hidden" id="result">
+    <h2>Result</h2>
+    <p class="small" id="summary"></p>
+    <div class="scroll"><table id="preview"></table></div>
+    <div class="row">
+      <button class="primary" id="download">Download the fixed file</button>
+      <button id="reset">Start over</button>
+    </div>
+  </section>
+
+  <footer>
+    Runs entirely in this page. Your file is never uploaded and nothing is sent to a server, so it never leaves your device.
+    Source and how it decides what to touch: <a href="https://github.com/Mr-Noor-aldeen/excelproof-csv">excelproof-csv</a>.
+    Part of a set of small tools for spreadsheet files: <a href="https://mr-noor-aldeen.github.io/csv-tools/">csv-tools</a>.
+  </footer>
+</main>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
